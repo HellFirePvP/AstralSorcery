@@ -49,7 +49,7 @@ public class IsStableArtifactIngredient implements ICustomIngredient {
         Component display = Component.translatable("ingredient.astralsorcery.stable_artifact.description")
                 .withStyle(ChatFormatting.GOLD);
         return RegistriesAS.REGISTRY_ARTIFACT_TYPES.stream()
-                .map(ArtifactItem::create)
+                .map(ArtifactItem::createForDisplay)
                 .peek(artifact -> {
                     ArtifactComponent cmp = artifact.get(DataComponentsAS.ARTIFACT);
                     if (cmp != null) {
