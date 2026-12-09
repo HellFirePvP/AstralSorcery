@@ -70,7 +70,7 @@ public class ArtifactItem extends ItemCustom {
     }
 
     public static Optional<ItemStack> defaultStack() {
-        return RegistriesAS.REGISTRY_ARTIFACT_TYPES.stream().findFirst().map(ArtifactItem::create);
+        return RegistriesAS.REGISTRY_ARTIFACT_TYPES.stream().findFirst().map(ArtifactItem::createForDisplay);
     }
 
     public static ItemStack create(ArtifactType type) {
