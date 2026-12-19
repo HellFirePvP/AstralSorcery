@@ -335,8 +335,8 @@ public class PlayerPerkData {
         if (exp >= 0 && currLevel >= mgr.getMaxLevel(LogicalSide.SERVER, player)) {
             return;
         }
-        long expThisLevel = mgr.getExpForLevel(currLevel, player, LogicalSide.SERVER);
-        long expNextLevel = mgr.getExpForLevel(currLevel + 1, player, LogicalSide.SERVER);
+        long expThisLevel = mgr.getMinimumExpForLevel(currLevel, player, LogicalSide.SERVER);
+        long expNextLevel = mgr.getMaximumExpForLevel(currLevel, player, LogicalSide.SERVER);
         long cap = Mth.lfloor(((float) (expNextLevel - expThisLevel)) * 0.08F);
         if (exp > cap) {
             exp = cap;
