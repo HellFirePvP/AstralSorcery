@@ -196,7 +196,7 @@ public class EnchantmentModifierHelper {
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id.equals(AIR_ID)) return false;
         try {
-            if (!stack.isEnchantable() || stack.getItem() instanceof BookItem) {
+            if ((!stack.isEnchantable() && !stack.isEnchanted()) || stack.getItem() instanceof BookItem) {
                 return false;
             }
         } catch (Exception exc) {
