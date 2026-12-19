@@ -8,7 +8,7 @@
 
 package hellfirepvp.astralsorcery.common.perk;
 
-import hellfirepvp.astralsorcery.common.config.server.PerkConfig;
+import hellfirepvp.astralsorcery.AstralSorcery;
 import hellfirepvp.astralsorcery.common.util.data.SidedReference;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -41,13 +41,17 @@ public class PerkLevelManager {
         levelData.setData(side, null);
     }
 
-    public void initializeClientLevels(int maxLevel) {
-        this.levelData.setData(LogicalSide.CLIENT, new LevelData(maxLevel));
+    public void initializeClientLevels(LevelConfig config) {
+        this.levelData.setData(LogicalSide.CLIENT, new LevelData(config));
     }
 
     public void initializeServerLevels() {
-        int maxLevel = PerkConfig.CONFIG.perkLevelCap.getAsInt();
-        this.levelData.setData(LogicalSide.SERVER, new LevelData(maxLevel));
+        int maxLevel = hellfirepvp.astralsorcery.common.config.server.PerkConfig.CONFIG.perkLevelCap.getAsInt();
+        int expConstant = hellfirepvp.astralsorcery.common.config.server.PerkConfig.CONFIG.levelCostConstant.getAsInt();
+        int expMultiplier = hellfirepvp.astralsorcery.common.config.server.PerkConfig.CONFIG.levelCostMultiplier.getAsInt();
+        double expExponent = hellfirepvp.astralsorcery.common.config.server.PerkConfig.CONFIG.levelCostExponent.getAsDouble();
+        LevelConfig config = new LevelConfig(maxLevel, expConstant, expMultiplier, expExponent);
+        this.levelData.setData(LogicalSide.SERVER, new LevelData(config));
     }
 
     public int getLevel(double totalExp, @Nullable Player player, LogicalSide side) {
@@ -98,24 +102,52 @@ public class PerkLevelManager {
     }
 
     public int getMaxLevel(LogicalSide side, @Nullable Player player) {
-        return this.levelData.getData(side).map(data -> data.maxLevel).orElse(1);
+        return getLevelConfig(side, player).maxLevel;
+    }
+
+    public LevelConfig getLevelConfig(LogicalSide side, @Nullable Player player) {
+        return this.levelData.getData(side).map(data -> data.config).orElse(LevelConfig.DEFAULT);
+    }
+
+    public record LevelConfig(int maxLevel, int expConstant, int expMultiplier, double expExponent) {
+        public static final LevelConfig DEFAULT = new LevelConfig(30, 150, 100, 1.2);
+
+        /**
+         * Returns `true` if the configuration in use is very likely to cause an overflow.
+         */
+        public boolean isOverflowing() {
+            int realMaxLevel = maxLevel - 1;
+            double exponentValue = (expExponent * (Math.pow(expExponent, realMaxLevel) - 1)) / (expExponent - 1);
+            double maxLevelCost = (double) realMaxLevel * (double) expConstant + exponentValue * expMultiplier;
+            return maxLevelCost > (double) (Long.MAX_VALUE / 2);
+        }
+
+        public LevelConfig withMaxLevel(int maxLevel) {
+            return new LevelConfig(maxLevel, expConstant, expMultiplier, expExponent);
+        }
     }
 
     private static class LevelData {
-
         private final Map<Integer, Long> totalExpLevelRequired = new HashMap<>();
-        private final int maxLevel;
+        private final LevelConfig config;
 
-        public LevelData(int maxLevel) {
-            this.maxLevel = maxLevel;
+        public LevelData(LevelConfig config) {
+            if (config.isOverflowing()) {
+                AstralSorcery.LOG.warn("Perk experience configuration will cause an overflow. Reverting to default values.");
+                config = LevelConfig.DEFAULT.withMaxLevel(config.maxLevel);
+            }
+
+            this.config = config;
             this.buildLevelRequirements();
         }
 
         private void buildLevelRequirements() {
             if (this.totalExpLevelRequired.isEmpty()) {
-                for (int i = 1; i <= this.maxLevel; i++) {
+                for (int i = 1; i <= this.config.maxLevel; i++) {
                     long prev = this.totalExpLevelRequired.getOrDefault(i - 1, 0L);
-                    this.totalExpLevelRequired.put(i, prev + 150L + 100L * Mth.floor(Math.pow(1.2F, i)));
+                    long cur = (long) this.config.expConstant +
+                            (long) Math.floor(this.config.expMultiplier * Math.pow(this.config.expExponent, i));
+                    this.totalExpLevelRequired.put(i, prev + cur);
                 }
             }
         }

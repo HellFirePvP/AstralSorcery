@@ -31,6 +31,12 @@ public class PktSyncPerkLevels extends PlayPacketHandler.ToClient<PktSyncPerkLev
     static final StreamCodec<RegistryFriendlyByteBuf, PktSyncPerkLevels.Request> CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT,
             Request::maxPerkLevel,
+            ByteBufCodecs.VAR_INT,
+            Request::levelCostConstant,
+            ByteBufCodecs.VAR_INT,
+            Request::levelCostMultiplier,
+            ByteBufCodecs.DOUBLE,
+            Request::levelCostExponent,
             Request::new
     );
 
@@ -41,7 +47,8 @@ public class PktSyncPerkLevels extends PlayPacketHandler.ToClient<PktSyncPerkLev
     }
 
     public static PktSyncPerkLevels.Request sync(ServerPlayer sPlayer) {
-        return new Request(PerkLevelManager.getInstance().getMaxLevel(LogicalSide.SERVER, sPlayer));
+        PerkLevelManager.LevelConfig config = PerkLevelManager.getInstance().getLevelConfig(LogicalSide.SERVER, sPlayer);
+        return new Request(config.maxLevel(), config.expConstant(), config.expMultiplier(), config.expExponent());
     }
 
     @Override
@@ -52,11 +59,15 @@ public class PktSyncPerkLevels extends PlayPacketHandler.ToClient<PktSyncPerkLev
     @Override
     public void handle(Request payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            PerkLevelManager.getInstance().initializeClientLevels(payload.maxPerkLevel());
+            PerkLevelManager.LevelConfig config = new PerkLevelManager.LevelConfig(payload.maxPerkLevel, payload.levelCostConstant, payload.levelCostMultiplier, payload.levelCostExponent);
+            PerkLevelManager.getInstance().initializeClientLevels(config);
         });
     }
 
-    public static record Request(int maxPerkLevel) implements CustomPacketPayload {
+    public static record Request(int maxPerkLevel,
+                                 int levelCostConstant,
+                                 int levelCostMultiplier,
+                                 double levelCostExponent) implements CustomPacketPayload {
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
