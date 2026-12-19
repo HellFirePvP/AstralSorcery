@@ -28,6 +28,7 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * This class is part of the Astral Sorcery Mod
@@ -46,12 +47,13 @@ public class AmuletEnchantmentDataRegistry extends JsonDataRegistry<AmuletEnchan
         return INSTANCE;
     }
 
-    public Optional<Holder<Enchantment>> getRandomEnchantment(HolderLookup.Provider registries) {
+    public Optional<Holder<Enchantment>> getRandomEnchantment(HolderLookup.Provider registries, Predicate<Holder<Enchantment>> filter) {
         HolderLookup.RegistryLookup<Enchantment> enchRegistry = registries.lookupOrThrow(Registries.ENCHANTMENT);
         List<ResolvedEntry> entries = this.getLoadedValues().stream()
                 .map(entry -> entry.resolve(enchRegistry))
                 .filter(Optional::isPresent)
                 .map(Optional::get)
+                .filter(entry -> filter.test(entry.enchantment))
                 .toList();
         return MiscUtil.getWeightedRandomEntry(entries, rand, ResolvedEntry::weight).map(ResolvedEntry::enchantment);
     }

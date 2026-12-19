@@ -133,22 +133,28 @@ public final class EnchantmentModifier {
 
     public enum Type {
 
-        ADD_TO_SPECIFIC(true),
-        ADD_TO_EXISTING_SPECIFIC(true),
+        ADD_TO_SPECIFIC(true, true),
+        ADD_TO_EXISTING_SPECIFIC(true, false),
         ADD_TO_EXISTING_ALL;
 
         private final boolean hasEnchantment;
+        private final boolean supportsSingleLevel;
 
         Type() {
-            this(false);
+            this(false, false);
         }
 
-        Type(boolean hasEnchantment) {
+        Type(boolean hasEnchantment, boolean supportsSingleLevel) {
             this.hasEnchantment = hasEnchantment;
+            this.supportsSingleLevel = supportsSingleLevel;
         }
 
         public boolean hasEnchantment() {
             return this.hasEnchantment;
+        }
+
+        public boolean supportsSingleLevel() {
+            return this.supportsSingleLevel;
         }
 
         public String getDisplayFormat() {

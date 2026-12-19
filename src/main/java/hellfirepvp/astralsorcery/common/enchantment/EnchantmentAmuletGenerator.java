@@ -20,6 +20,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * This class is part of the Astral Sorcery Mod
@@ -45,13 +47,12 @@ public class EnchantmentAmuletGenerator {
         while (mayGetAdditionalRoll(modifiers)) {
             EnchantmentModifier.Type newType = getRollType(modifiers);
             if (newType == null) break;
-            int lvl = getRollLevel();
             if (newType.hasEnchantment()) {
-                AmuletEnchantmentDataRegistry.getInstance().getRandomEnchantment(registries).ifPresent(ench -> {
-                    modifiers.add(EnchantmentModifier.addEnchantmentLevel(newType, ench, lvl));
+                AmuletEnchantmentDataRegistry.getInstance().getRandomEnchantment(registries, filterEnchantments(newType)).ifPresent(ench -> {
+                    modifiers.add(EnchantmentModifier.addEnchantmentLevel(newType, ench, getRollLevel(Optional.of(ench))));
                 });
             } else {
-                modifiers.add(EnchantmentModifier.addToAll(lvl));
+                modifiers.add(EnchantmentModifier.addToAll(getRollLevel(Optional.empty())));
             }
         }
 
@@ -62,11 +63,19 @@ public class EnchantmentAmuletGenerator {
     public static EnchantmentModifier generateAnyModifier(HolderLookup.Provider registries) {
         EnchantmentModifier.Type newType = getAnyRollType();
         if (newType.hasEnchantment()) {
-            return AmuletEnchantmentDataRegistry.getInstance().getRandomEnchantment(registries).map(ench -> {
-                return EnchantmentModifier.addEnchantmentLevel(newType, ench, getRollLevel());
+            return AmuletEnchantmentDataRegistry.getInstance().getRandomEnchantment(registries, filterEnchantments(newType)).map(ench -> {
+                return EnchantmentModifier.addEnchantmentLevel(newType, ench, getRollLevel(Optional.of(ench)));
             }).orElse(null);
         } else {
-            return EnchantmentModifier.addToAll(getRollLevel());
+            return EnchantmentModifier.addToAll(getRollLevel(Optional.empty()));
+        }
+    }
+
+    private static Predicate<Holder<Enchantment>> filterEnchantments(EnchantmentModifier.Type type) {
+        if (type.supportsSingleLevel()) {
+            return ench -> true;
+        } else {
+            return ench -> ench.value().getMaxLevel() != 1;
         }
     }
 
@@ -104,8 +113,8 @@ public class EnchantmentAmuletGenerator {
         return EnchantmentModifier.Type.ADD_TO_EXISTING_SPECIFIC;
     }
 
-    private static int getRollLevel() {
-        if (rand.nextFloat() < chance2Level.get()) {
+    private static int getRollLevel(Optional<Holder<Enchantment>> ench) {
+        if (ench.map(e -> e.value().getMaxLevel() != 1).orElse(true) && rand.nextFloat() < chance2Level.get()) {
             return 2;
         }
         return 1;

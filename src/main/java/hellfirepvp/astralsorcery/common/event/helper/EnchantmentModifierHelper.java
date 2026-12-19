@@ -105,9 +105,11 @@ public class EnchantmentModifierHelper {
         });
         if (toAdd.getAddedToAll() != 0) {
             for (Holder<Enchantment> ench : enchants.keySet()) {
-                int existing = enchants.getLevel(ench);
-                if (existing > 0) {
-                    enchants.set(ench, existing + toAdd.getAddedToAll());
+                if (filter.test(ench) && ench.value().getMaxLevel() != 1) {
+                    int existing = enchants.getLevel(ench);
+                    if (existing > 0) {
+                        enchants.set(ench, existing + toAdd.getAddedToAll());
+                    }
                 }
             }
         }
@@ -196,7 +198,7 @@ public class EnchantmentModifierHelper {
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id.equals(AIR_ID)) return false;
         try {
-            if (!stack.isEnchantable() || stack.getItem() instanceof BookItem) {
+            if (!stack.getItem().isEnchantable(stack) || stack.getItem() instanceof BookItem) {
                 return false;
             }
         } catch (Exception exc) {
