@@ -41,7 +41,9 @@ public class HasStoredLumenIngredient implements ICustomIngredient {
     @Override
     public boolean test(ItemStack stack) {
         if (stack.equals(displayStack)) return true; //Hard-test against specifically created display objects
-        return !stack.getOrDefault(DataComponentsAS.STORED_LUMEN, StoredLumenComponent.EMPTY).isEmpty();
+        StoredLumenComponent storedLumen = stack.getOrDefault(DataComponentsAS.STORED_LUMEN, StoredLumenComponent.EMPTY);
+        //Empty items that can be filled have to match as well, otherwise they can never receive their first lumen
+        return storedLumen.properties().canFill() || !storedLumen.isEmpty();
     }
 
     @Override
