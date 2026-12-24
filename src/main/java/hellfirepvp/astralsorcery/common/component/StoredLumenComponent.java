@@ -19,6 +19,7 @@ import hellfirepvp.astralsorcery.common.lumen.LumenStack;
 import hellfirepvp.astralsorcery.common.lumen.binding.LumenBindingType;
 import hellfirepvp.astralsorcery.common.lumen.binding.data.LumenBindingTypeLoader;
 import hellfirepvp.astralsorcery.common.lumen.capability.LumenHandlerItemFactory;
+import hellfirepvp.astralsorcery.common.lumen.capability.LumenHandlerView;
 import net.minecraft.Util;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -144,7 +145,8 @@ public record StoredLumenComponent(List<StoredLumen> storedLumen, List<StoredLum
         return LumenHandlerItemFactory.builder()
                 .tankCapacity(lumen -> this.properties().capacity())
                 .inputFilter((toAdd, existing) -> this.canStoreFromExistingLumen(toAdd.getLumen()))
-                .extractFilter((amount, existing) -> this.properties().canDrain())
+                //Only used by items spending their own lumen (wands, lumen bindings), which must not depend on canDrain
+                .extractFilter(LumenHandlerView.ExtractFilter.NO_FILTER)
                 .createHandler(stack);
     }
 
@@ -171,7 +173,9 @@ public record StoredLumenComponent(List<StoredLumen> storedLumen, List<StoredLum
             if (stored.amount() <= 0 && !this.boundLumen().containsKey(lumen)) return false;
             return stored.amount() < stored.maxAmount();
         }
-        return true;
+        return this.getStoredLumen(lumen)
+        .map(stored -> stored.amount() < stored.maxAmount())
+        .orElse(true);
     }
 
     public Optional<LumenBindingType> getBinding(LogicalSide side, LumenLike lumen) {
