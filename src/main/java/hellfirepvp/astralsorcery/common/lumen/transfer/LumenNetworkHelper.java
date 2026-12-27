@@ -32,34 +32,38 @@ public class LumenNetworkHelper {
         node.getMutableProvidedLumenTypes().clear();
         removeProvidedTypesFromConnectedNodes(level, node);
 
-        Map<Lumen, Set<LumenNode.RelayDistance>> relayTypes = node.getRelayedLumenTypes();
+        //only transmission nodes pass lumen on, removing an endpoint doesn't change the distances of any other provider
+        boolean relaysToOthers = node.getConnectionType() == LumenNode.ConnectionType.TRANSMISSION;
+        if (relaysToOthers) {
+            Map<Lumen, Set<LumenNode.RelayDistance>> relayTypes = node.getRelayedLumenTypes();
 
-        //remove nodes with known relay distances in the direction of higher distances
-        visitNodeTree(level, node.getPos(), (current, visitedNodes) -> {
-            if (current.pos().equals(node.getPos())) return true; // skip current node
+            //remove nodes with known relay distances in the direction of higher distances
+            visitNodeTree(level, node.getPos(), (current, visitedNodes) -> {
+                if (current.pos().equals(node.getPos())) return true; // skip current node
 
-            return data.getLumenNode(current.pos()).map(currentNode -> {
-                boolean hasAscendingDistances = false;
-                for (Lumen lumen : relayTypes.keySet()) {
-                    Set<LumenNode.RelayDistance> relayDistances = relayTypes.get(lumen);
-                    if (relayDistances.isEmpty()) continue;
-                    for (LumenNode.RelayDistance distanceNode : relayDistances) {
-                        int currentRelayDistance = currentNode.getRelayDistance(lumen, distanceNode.srcPos());
-                        if (currentRelayDistance == -1) continue; // Doesn't relay this lumen type
+                return data.getLumenNode(current.pos()).map(currentNode -> {
+                    boolean hasAscendingDistances = false;
+                    for (Lumen lumen : relayTypes.keySet()) {
+                        Set<LumenNode.RelayDistance> relayDistances = relayTypes.get(lumen);
+                        if (relayDistances.isEmpty()) continue;
+                        for (LumenNode.RelayDistance distanceNode : relayDistances) {
+                            int currentRelayDistance = currentNode.getRelayDistance(lumen, distanceNode.srcPos());
+                            if (currentRelayDistance == -1) continue; // Doesn't relay this lumen type
 
-                        int nodeDistance = distanceNode.hopDistance();
-                        //AstralSorcery.LOG.warn("Test Remove From {} | currentRelayDistance: {} vs nodeDistance: {}", current.pos(), currentRelayDistance, nodeDistance);
-                        if (currentRelayDistance > nodeDistance) {
-                            //AstralSorcery.LOG.warn(" - Removing relay {}", current.pos());
-                            currentNode.removeRelay(distanceNode.srcPos());
-                            data.markDirty(currentNode.getPos());
-                            hasAscendingDistances = true;
+                            int nodeDistance = distanceNode.hopDistance();
+                            //AstralSorcery.LOG.warn("Test Remove From {} | currentRelayDistance: {} vs nodeDistance: {}", current.pos(), currentRelayDistance, nodeDistance);
+                            if (currentRelayDistance > nodeDistance) {
+                                //AstralSorcery.LOG.warn(" - Removing relay {}", current.pos());
+                                currentNode.removeRelay(distanceNode.srcPos());
+                                data.markDirty(currentNode.getPos());
+                                hasAscendingDistances = true;
+                            }
                         }
                     }
-                }
-                return hasAscendingDistances;
-            }).orElse(false);
-        });
+                    return hasAscendingDistances;
+                }).orElse(false);
+            });
+        }
 
         node.getLinkedPositions().forEach(linkedPos -> {
             data.getLumenNode(linkedPos).ifPresent(linkedNode -> {
@@ -71,40 +75,9 @@ public class LumenNetworkHelper {
         data.removeLumenNode(node.getPos());
 
         //rebuild source provider trees without this node
-        node.getLinkedPositions().forEach(linkedPos -> {
-            data.getLumenNode(linkedPos).ifPresent(linkedNode -> {
-                List<BlockPos> foundProviderNodes = new ArrayList<>();
-                visitNodeTree(level, linkedPos, (current, visitedNodes) -> {
-                    data.getLumenNode(current.pos).ifPresent(currentNode -> {
-                        if (!currentNode.getMutableProvidedLumenTypes().isEmpty()) {
-                            foundProviderNodes.add(current.pos);
-                        }
-                    });
-                    return true;
-                });
-
-                foundProviderNodes.forEach(providerPos -> {
-                    data.getLumenNode(providerPos).ifPresent(providerNode -> {
-                        visitNodeTree(level, providerPos, (current, visitedNodes) -> {
-                            data.getLumenNode(current.pos()).ifPresent(currentNode -> {
-                                if (currentNode.getPos().equals(providerPos)) return;
-
-                                providerNode.getMutableProvidedLumenTypes().forEach(providedType -> {
-                                    int existingHopDistance = currentNode.getRelayDistance(providedType, providerPos);
-                                    int newDistance = current.distance;
-
-                                    if (existingHopDistance > newDistance || existingHopDistance == -1) {
-                                        currentNode.updateRelayType(providedType, providerPos, newDistance);
-                                        data.markDirty(currentNode.getPos());
-                                    }
-                                });
-                            });
-                            return true;
-                        });
-                    });
-                });
-            });
-        });
+        if (relaysToOthers) {
+            cascadeFromReachableProviders(level, node.getLinkedPositions());
+        }
 
         node.getLinkedPositions().clear();
         data.markDirty(node.getPos());
@@ -138,7 +111,7 @@ public class LumenNetworkHelper {
             data.markDirty(node.getPos());
             data.markDirty(newNode.getPos());
         });
-        cascadeNewNonProviderNode(level, newNode);
+        cascadeFromReachableProviders(level, Set.of(newNode.getPos()));
         return Optional.of(newNode);
     }
 
@@ -147,12 +120,12 @@ public class LumenNetworkHelper {
     }
 
     //Updates distances of all visible nodes and updates new transient distances
-    private static void cascadeNewNonProviderNode(Level level, LumenNode newNode) {
+    private static void cascadeFromReachableProviders(Level level, Set<BlockPos> starts) {
         LumenNetworkData data = DataAS.DOMAIN_AS.getData(level, DataAS.KEY_LUMEN_NETWORK_DATA);
 
-        //Re-cascade from providers
+        //Re-cascade from providers, each one only once no matter how many of the starts reach it
         List<BlockPos> foundProviderNodes = new ArrayList<>();
-        visitNodeTree(level, newNode.getPos(), (current, visitedNodes) -> {
+        visitNodeTree(level, starts, (current, visitedNodes) -> {
             data.getLumenNode(current.pos).ifPresent(currentNode -> {
                 if (!currentNode.getMutableProvidedLumenTypes().isEmpty()) {
                     foundProviderNodes.add(current.pos);
@@ -231,18 +204,20 @@ public class LumenNetworkHelper {
     }
 
     private static void visitNodeTree(Level level, BlockPos start, BiPredicate<StepPos, Map<Integer, Set<BlockPos>>> visitor) {
+        visitNodeTree(level, Set.of(start), visitor);
+    }
+
+    private static void visitNodeTree(Level level, Set<BlockPos> starts, BiPredicate<StepPos, Map<Integer, Set<BlockPos>>> visitor) {
         LumenNetworkData data = DataAS.DOMAIN_AS.getData(level, DataAS.KEY_LUMEN_NETWORK_DATA);
 
-        Set<BlockPos> visited = new HashSet<>();
+        Set<BlockPos> queued = new HashSet<>(starts);
         Map<Integer, Set<BlockPos>> visitedDistance = new HashMap<>();
 
         Deque<StepPos> queue = new LinkedList<>();
-        queue.addLast(new StepPos(start, 0));
+        starts.forEach(start -> queue.addLast(new StepPos(start, 0)));
 
         while (!queue.isEmpty()) {
             StepPos current = queue.removeFirst();
-            if (visited.contains(current.pos)) continue;
-            visited.add(current.pos);
             //AstralSorcery.LOG.warn("Visiting node {} (distance {})", current.pos, current.distance);
 
             LumenNode currentNode = data.getLumenNode(current.pos).orElse(null);
@@ -252,11 +227,11 @@ public class LumenNetworkHelper {
             if (!visitor.test(current, visitedDistance)) {
                 continue; // stop visiting further
             }
-            if (!currentNode.getPos().equals(start) && currentNode.getConnectionType() != LumenNode.ConnectionType.TRANSMISSION) {
+            if (!starts.contains(currentNode.getPos()) && currentNode.getConnectionType() != LumenNode.ConnectionType.TRANSMISSION) {
                 continue; // stop visiting further, as this is a endpoint
             }
             for (BlockPos linkedPos : currentNode.getLinkedPositions()) {
-                if (!visited.contains(linkedPos)) {
+                if (queued.add(linkedPos)) {
                     //AstralSorcery.LOG.warn("Queueing node {} from {} (distance {})", linkedPos, current.pos, current.distance + 1);
                     queue.addLast(new StepPos(linkedPos, current.distance + 1));
                 }
