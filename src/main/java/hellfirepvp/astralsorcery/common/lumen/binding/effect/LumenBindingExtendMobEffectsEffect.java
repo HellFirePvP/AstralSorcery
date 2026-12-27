@@ -12,15 +12,14 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import hellfirepvp.astralsorcery.common.lib.types.LumenBindingEffectTypesAS;
-import hellfirepvp.astralsorcery.common.util.MobEffectUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectCategory;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.LogicalSide;
@@ -87,11 +86,14 @@ public class LumenBindingExtendMobEffectsEffect extends LumenBindingEffect {
                 .ifPresent(effect -> {
                     cooldowns.put(uuid, gameTime + effect.getCooldownTicks());
 
-                    List<MobEffectInstance> toExtend = sPlayer.getActiveEffects().stream()
+                    //Extend in place, adding the effects again would apply potion duration modifiers to the full remaining duration
+                    sPlayer.getActiveEffects().stream()
                             .filter(inst -> inst.getEffect().value().getCategory() == MobEffectCategory.BENEFICIAL)
-                            .map(inst -> MobEffectUtil.newDuration(inst, inst.getDuration() + effect.getExtensionTicks()))
-                            .toList();
-                    toExtend.forEach(sPlayer::addEffect);
+                            .filter(inst -> !inst.isInfiniteDuration())
+                            .forEach(inst -> {
+                                inst.duration += effect.getExtensionTicks();
+                                sPlayer.connection.send(new ClientboundUpdateMobEffectPacket(sPlayer.getId(), inst, false));
+                            });
                 });
     }
 
