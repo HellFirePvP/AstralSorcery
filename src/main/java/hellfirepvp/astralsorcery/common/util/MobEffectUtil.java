@@ -8,6 +8,7 @@
 
 package hellfirepvp.astralsorcery.common.util;
 
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 
 /**
@@ -21,7 +22,8 @@ public class MobEffectUtil {
 
     public static MobEffectInstance newAmplifier(MobEffectInstance inst, int amplifier) {
         MobEffectInstance newInst = new MobEffectInstance(inst);
-        newInst.amplifier = amplifier;
+        //Effects outside of this range can't be serialized
+        newInst.amplifier = Mth.clamp(amplifier, MobEffectInstance.MIN_AMPLIFIER, MobEffectInstance.MAX_AMPLIFIER);
         return newInst;
     }
 
