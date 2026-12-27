@@ -64,9 +64,10 @@ public class LumenBindingSourceProvider extends ModifierSourceProvider<LumenBind
     private void updateSource(ServerPlayer player, EquipmentSlot slot, ItemStack stack) {
         ItemStack newStack = stack.copy();
         LumenBindingSource slotSource = new LumenBindingSource(slot, newStack);
-        if (!newStack.isEmpty()) {
-            slotSource.snapshotModifiers(player, LogicalSide.SERVER, false);
+        slotSource.snapshotModifiers(player, LogicalSide.SERVER, false);
 
+        //Only track and sync stacks that actually provide modifiers
+        if (!slotSource.modifierSnapshot.isEmpty()) {
             this.updateSource(player, SLOT_IDS.get(slot), slotSource);
         } else {
             this.removeSource(player, SLOT_IDS.get(slot));
